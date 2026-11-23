@@ -66,6 +66,7 @@ export function OrderTrackingView({
 }) {
   const meta = parseOrderMeta(order);
   const isRental = order.orderType === 'sewa';
+  const isCustom = order.orderType === 'custom';
   const production = order.requiresProduction;
   const statusMeta = ORDER_STATUS_META[order.status];
   const lastUpdate = history.at(-1)?.createdAt ?? order.updatedAt;
@@ -358,21 +359,25 @@ export function OrderTrackingView({
             </div>
           </section>
 
-          {/* Dokumentasi Visual Bengkel Jahit (Muncul saat tahap pengerjaan) */}
+          {/* Referensi Desain / Dokumentasi Visual */}
           {showWorkshopDocs && (
             <section className="rounded-2xl bg-surface p-6 shadow-card ring-1 ring-line sm:p-8">
               <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
                 <h2 className="flex items-center gap-2 text-lg font-bold text-ink">
-                  <Images className="size-5 text-primary" aria-hidden="true" /> Dokumentasi Visual dari Bengkel Jahit
+                  <Images className="size-5 text-primary" aria-hidden="true" />{' '}
+                  {isCustom ? 'Referensi Desain Anda' : 'Dokumentasi Visual dari Bengkel Jahit'}
                 </h2>
-                <span className="text-xs text-ink-soft">Foto progres jahit asli</span>
               </div>
               {order.orderPhotos && order.orderPhotos.length > 0 ? (
                 <div className="grid grid-cols-1 gap-4 pt-6 sm:grid-cols-3">
                   {order.orderPhotos.map((p) => (
                     <figure key={p.id} className="overflow-hidden rounded-xl bg-beige-soft shadow-soft">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={formatImageUrl(p.imageUrl)} alt={p.title ?? 'Dokumentasi produksi'} className="h-36 w-full object-cover" />
+                      <img
+                        src={formatImageUrl(p.imageUrl)}
+                        alt={p.title ?? (isCustom ? 'Referensi desain' : 'Dokumentasi produksi')}
+                        className="h-36 w-full object-cover"
+                      />
                       <figcaption className="p-4">
                         <p className="text-sm font-bold text-ink">{p.title ?? p.category}</p>
                         <p className="text-xs text-ink-soft">{formatDate(p.createdAt)}</p>
@@ -383,8 +388,14 @@ export function OrderTrackingView({
               ) : (
                 <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line-strong bg-canvas p-8 text-center">
                   <Images className="size-8 text-muted" aria-hidden="true" />
-                  <p className="pt-3 text-sm font-semibold text-ink">Belum ada foto dokumentasi</p>
-                  <p className="text-xs text-ink-soft">Foto proses jahit akan diunggah oleh bengkel saat produksi berlangsung.</p>
+                  <p className="pt-3 text-sm font-semibold text-ink">
+                    {isCustom ? 'Belum ada foto referensi desain' : 'Belum ada foto dokumentasi'}
+                  </p>
+                  <p className="text-xs text-ink-soft">
+                    {isCustom
+                      ? 'Tidak ada foto referensi desain yang dilampirkan pada pesanan ini.'
+                      : 'Foto proses jahit akan diunggah oleh bengkel saat produksi berlangsung.'}
+                  </p>
                 </div>
               )}
             </section>
