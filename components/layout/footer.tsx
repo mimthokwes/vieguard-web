@@ -18,6 +18,7 @@ const SERVICE_LINKS = [
 const HELP_LINKS = [
   { label: 'Status Pesanan & Sewa', href: '/orders' },
   { label: 'Pusat Konsultasi Desain', href: '/chat' },
+  { label: 'Kebijakan Privasi', href: '/privacy' },
 ];
 
 export function Footer({ store }: { store?: StoreProfile | null }) {
