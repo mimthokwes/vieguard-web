@@ -95,7 +95,7 @@ export function AboutView({ store, testimonials, user, completedOrders = [] }: A
               <p className="pt-1 text-sm font-semibold leading-relaxed text-ink">
                 {store?.address && !store.address.toLowerCase().includes('malang')
                   ? store.address
-                  : 'Jl. Percetakan Negara No. 18, Cempaka Putih, Jakarta Pusat, DKI Jakarta'}
+                  : 'Jl. Gurame III No.33, RT.01/RW.01, Bambu Apus, Kec. Pamulang, Kota Tangerang Selatan, Banten 15415'}
               </p>
               <p className="mt-auto pt-2 text-[11px] text-ink-soft">Kunjungan & konsultasi langsung</p>
             </div>

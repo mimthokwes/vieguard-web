@@ -68,7 +68,7 @@ export function Footer({ store }: { store?: StoreProfile | null }) {
                 <span>
                   {store?.address && !store.address.toLowerCase().includes('malang')
                     ? store.address
-                    : 'Jl. Percetakan Negara No. 18, Cempaka Putih, Jakarta Pusat, DKI Jakarta'}
+                    : 'Jl. Gurame III No.33, RT.01/RW.01, Bambu Apus, Kec. Pamulang, Kota Tangerang Selatan, Banten 15415'}
                 </span>
               </li>
               {store?.operationalHours && (

@@ -125,7 +125,7 @@ export default function PrivacyPage() {
             </p>
             <div className="rounded-xl border border-line bg-canvas p-4 text-sm leading-relaxed text-ink-soft">
               <p className="font-bold text-ink">VIEGUARD</p>
-              <p>Jl. Percetakan Negara No. 18, Cempaka Putih, Jakarta Pusat, DKI Jakarta</p>
+              <p>Jl. Gurame III No.33, RT.01/RW.01, Bambu Apus, Kec. Pamulang, Kota Tangerang Selatan, Banten 15415</p>
               <p className="pt-1">
                 Butuh bantuan lebih lanjut? Kunjungi{' '}
                 <Link href="/chat" className="font-semibold text-primary-deep underline hover:text-primary">
