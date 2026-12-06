@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useTransition } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Script from 'next/script';
 import { Loader2 } from 'lucide-react';
 import { googleLoginAction } from '../actions';
@@ -10,80 +10,174 @@ interface GoogleLoginButtonProps {
   label?: string;
 }
 
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: { credential?: string }) => void;
+    auto_select?: boolean;
+    cancel_on_tap_outside?: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      type?: 'standard' | 'icon';
+      theme?: 'outline' | 'filled_blue' | 'filled_black';
+      size?: 'large' | 'medium' | 'small';
+      width?: number;
+      text?: 'signin_with' | 'signup_with' | 'continue_with' | 'signin';
+      shape?: 'rectangular' | 'pill' | 'circle' | 'square';
+      logo_alignment?: 'left' | 'center';
+    }
+  ) => void;
+  prompt: (notification?: unknown) => void;
+}
+
 declare global {
   interface Window {
     google?: {
       accounts: {
-        id: {
-          initialize: (config: any) => void;
-          renderButton: (parent: HTMLElement, options: any) => void;
-          prompt: (notification?: any) => void;
-        };
+        id: GoogleAccountsId;
       };
     };
   }
 }
 
+const GSI_MIN_WIDTH = 200;
+const GSI_MAX_WIDTH = 400;
+
+function clampButtonWidth(rawWidth: number): number {
+  return Math.min(GSI_MAX_WIDTH, Math.max(GSI_MIN_WIDTH, Math.floor(rawWidth)));
+}
+
 export function GoogleLoginButton({ next, label = 'Lanjutkan dengan Google' }: GoogleLoginButtonProps) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string>('');
-  const [scriptLoaded, setScriptLoaded] = useState(false);
+  const [scriptReady, setScriptReady] = useState(false);
+  const [scriptError, setScriptError] = useState(false);
+  const [buttonRendered, setButtonRendered] = useState(false);
+
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const buttonContainerRef = useRef<HTMLDivElement>(null);
+  const renderedWidthRef = useRef<number>(0);
+  const initializedRef = useRef<boolean>(false);
 
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
 
-  const handleCredentialResponse = (response: { credential?: string }) => {
-    if (!response.credential) {
-      setError('Gagal menerima kredensial dari Google.');
-      return;
-    }
-
-    startTransition(async () => {
-      setError('');
-      try {
-        const result = await googleLoginAction(response.credential!, next);
-        if (result?.error) {
-          setError(result.error);
-        }
-      } catch (err: any) {
-        // Next.js redirect throws a special internal error (NEXT_REDIRECT), do not catch it as error
-        if (err?.message !== 'NEXT_REDIRECT') {
-          setError(err?.message || 'Login dengan Google gagal.');
-        }
+  const handleCredentialResponse = useCallback(
+    (response: { credential?: string }) => {
+      if (!response.credential) {
+        setError('Gagal menerima kredensial dari Google.');
+        return;
       }
-    });
-  };
 
+      startTransition(async () => {
+        setError('');
+        try {
+          const result = await googleLoginAction(response.credential!, next);
+          if (result?.error) {
+            setError(result.error);
+          }
+        } catch (err: unknown) {
+          const errObj = err as { message?: string; digest?: string };
+          // Next.js redirect throws a special internal error (NEXT_REDIRECT), do not catch it as error
+          if (errObj?.message !== 'NEXT_REDIRECT' && !errObj?.digest?.startsWith('NEXT_REDIRECT')) {
+            setError(errObj?.message || 'Login dengan Google gagal.');
+          }
+        }
+      });
+    },
+    [next]
+  );
+
+  const callbackRef = useRef(handleCredentialResponse);
   useEffect(() => {
-    if (!scriptLoaded || !clientId || typeof window === 'undefined' || !window.google) return;
+    callbackRef.current = handleCredentialResponse;
+  }, [handleCredentialResponse]);
 
-    try {
-      window.google.accounts.id.initialize({
+  const ensureInitialized = useCallback(
+    (gsi: GoogleAccountsId) => {
+      if (initializedRef.current || !clientId) return;
+      gsi.initialize({
         client_id: clientId,
-        callback: handleCredentialResponse,
+        callback: (response) => callbackRef.current(response),
         auto_select: false,
         cancel_on_tap_outside: true,
       });
+      initializedRef.current = true;
+    },
+    [clientId]
+  );
 
-      if (buttonContainerRef.current) {
-        buttonContainerRef.current.innerHTML = '';
-        window.google.accounts.id.renderButton(buttonContainerRef.current, {
+  // Detect if Google script was already loaded during previous client-side navigation
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.google?.accounts?.id) {
+      setScriptReady(true);
+    }
+  }, []);
+
+  const buttonText = label.toLowerCase().includes('daftar') ? 'signup_with' : 'continue_with';
+
+  const renderGoogleButton = useCallback(() => {
+    const wrapper = wrapperRef.current;
+    const container = buttonContainerRef.current;
+    const gsi = typeof window !== 'undefined' ? window.google?.accounts?.id : undefined;
+
+    if (!scriptReady || !clientId || !gsi || !wrapper || !container) return;
+
+    const rawWidth = wrapper.getBoundingClientRect().width;
+    if (rawWidth < 50) return;
+
+    const targetWidth = clampButtonWidth(rawWidth);
+
+    try {
+      ensureInitialized(gsi);
+
+      if (renderedWidthRef.current !== targetWidth || container.childElementCount === 0) {
+        container.innerHTML = '';
+        gsi.renderButton(container, {
+          type: 'standard',
           theme: 'outline',
           size: 'large',
-          width: '100%',
-          text: 'continue_with',
+          width: targetWidth,
+          text: buttonText,
           shape: 'rectangular',
           logo_alignment: 'center',
         });
+        renderedWidthRef.current = targetWidth;
+        setButtonRendered(true);
       }
     } catch (err) {
       console.error('Google Sign-In initialization error:', err);
     }
-  }, [scriptLoaded, clientId]);
+  }, [scriptReady, clientId, ensureInitialized, buttonText]);
+
+  useEffect(() => {
+    renderGoogleButton();
+
+    const wrapper = wrapperRef.current;
+    if (!wrapper || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      renderGoogleButton();
+    });
+    observer.observe(wrapper);
+
+    return () => observer.disconnect();
+  }, [renderGoogleButton]);
 
   const handleCustomClick = () => {
-    if (typeof window !== 'undefined' && window.google?.accounts?.id) {
-      window.google.accounts.id.prompt();
+    if (!clientId) {
+      setError('Login dengan Google belum dikonfigurasi.');
+      return;
+    }
+    if (scriptError) {
+      setError('Layanan Google Sign-In gagal dimuat. Periksa koneksi atau pemblokir iklan Anda.');
+      return;
+    }
+    const gsi = typeof window !== 'undefined' ? window.google?.accounts?.id : undefined;
+    if (gsi) {
+      ensureInitialized(gsi);
+      gsi.prompt();
     } else {
       setError('Layanan Google Sign-In sedang dimuat, silakan coba sesaat lagi.');
     }
@@ -94,38 +188,41 @@ export function GoogleLoginButton({ next, label = 'Lanjutkan dengan Google' }: G
       <Script
         src="https://accounts.google.com/gsi/client"
         strategy="afterInteractive"
-        onLoad={() => setScriptLoaded(true)}
+        onReady={() => {
+          setScriptError(false);
+          setScriptReady(true);
+        }}
+        onError={() => setScriptError(true)}
       />
 
-      {error && (
-        <div className="mb-3 rounded-xl border border-danger/20 bg-danger-bg p-3 text-xs text-danger">
-          {error}
-        </div>
-      )}
+      {error && <div className="mb-3 rounded-xl border border-danger/20 bg-danger-bg p-3 text-xs text-danger">{error}</div>}
 
-      {isPending ? (
-        <div className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-sm font-semibold text-ink shadow-soft">
+      {isPending && (
+        <div className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface text-sm font-semibold text-ink shadow-soft">
           <Loader2 className="size-4 animate-spin text-primary" />
           <span>Menghubungkan akun Google...</span>
         </div>
-      ) : (
-        <div className="relative w-full">
-          {/* Official Google Rendered Button (hidden under custom if customized or shown directly) */}
-          <div ref={buttonContainerRef} className="w-full flex justify-center [&>div]:w-full" />
-
-          {/* Fallback button if Google script is loading or blocked by extensions */}
-          {!scriptLoaded && (
-            <button
-              type="button"
-              onClick={handleCustomClick}
-              className="flex h-11 w-full items-center justify-center gap-3 rounded-xl border border-line bg-surface px-4 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-beige-soft active:scale-[0.99]"
-            >
-              <GoogleIcon />
-              <span>{label}</span>
-            </button>
-          )}
-        </div>
       )}
+
+      <div ref={wrapperRef} className={isPending ? 'hidden' : 'w-full'}>
+        {/* Official Google Rendered Button */}
+        <div
+          ref={buttonContainerRef}
+          className={buttonRendered ? 'flex w-full justify-center min-h-[40px]' : 'pointer-events-none h-0 overflow-hidden opacity-0'}
+        />
+
+        {/* Fallback button while Google script loads, is blocked, or client ID is missing */}
+        {!buttonRendered && (
+          <button
+            type="button"
+            onClick={handleCustomClick}
+            className="flex h-10 w-full items-center justify-center gap-3 rounded-lg border border-line bg-surface px-4 text-sm font-semibold text-ink shadow-soft transition-colors hover:bg-beige-soft active:scale-[0.99]"
+          >
+            <GoogleIcon />
+            <span>{label}</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
